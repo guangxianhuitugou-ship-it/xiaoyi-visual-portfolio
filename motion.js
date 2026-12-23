@@ -4,7 +4,16 @@ const portrait = document.querySelector('.profile-visual');
 const portraitImage = document.querySelector('#portrait-image');
 const portraitToggle = document.querySelector('#portrait-toggle');
 
+// The full-size portrait is only useful near the About section.
+const portraitObserver=new IntersectionObserver(([entry],observer)=>{
+  if(!entry.isIntersecting)return;
+  observer.disconnect();
+  if(!portraitImage.hasAttribute('src'))portraitImage.src=portraitImage.dataset.portrait;
+},{rootMargin:'40px 0px'});
+portraitObserver.observe(portrait);
+
 portraitToggle.addEventListener('click',()=>{
+  portraitObserver.disconnect();
   const turned = portrait.classList.toggle('is-turnaround');
   portraitImage.src = turned
     ? '作品集IP形象/exec-8e14200e-d4ca-4cc5-8f19-32472e3253fa.png'
@@ -157,7 +166,7 @@ function updateHeroPlayback(){
 }
 function selectHeroVideo(){
   const source=heroMobile.matches?heroVideo.dataset.mobile:heroVideo.dataset.desktop;
-  if(heroVideo.getAttribute('src')!==source){heroVideo.src=source;heroVideo.load();}
+  if(heroVideo.getAttribute('src')!==source){heroVideo.poster='previews/hero-'+(heroMobile.matches?'tall':'wide')+'.webp';heroVideo.src=source;}
   updateHeroPlayback();
 }
 heroVideo.addEventListener('play',()=>{

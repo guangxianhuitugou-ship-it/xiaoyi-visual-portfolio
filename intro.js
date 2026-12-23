@@ -8,7 +8,7 @@ const reducedOpening = matchMedia('(prefers-reduced-motion: reduce)').matches;
 opening.autoplay=!reducedOpening;
 function selectOpeningVideo(){
   const source=openingMobile.matches?opening.dataset.mobile:opening.dataset.desktop;
-  if(opening.getAttribute('src')!==source){opening.src=source;opening.load();}
+  if(opening.getAttribute('src')!==source){opening.poster='previews/opening-'+(openingMobile.matches?'tall':'wide')+'.webp';opening.src=source;}
   if(!reducedOpening)opening.play().catch(()=>{play.textContent='▶';play.setAttribute('aria-label','播放开场视频');});
   else opening.pause();
 }

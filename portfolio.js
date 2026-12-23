@@ -40,12 +40,55 @@ let stageVisible = false;
 const visibleTiles = new Set();
 let preferredTile;
 
+// Stills come from the original clips. Defer offscreen thumbnails and MP4 requests separately.
+const clipPosters={
+  "作品集/AI漫剧/宠物沟通师/01宠物-一改.mp4": "previews/clip-03.webp",
+  "作品集/AI漫剧/宠物沟通师/08二改-宠物 (1).mp4": "previews/clip-04.webp",
+  "作品集/AI漫剧/岳飞传/01.mp4": "previews/clip-05.webp",
+  "作品集/AI漫剧/岳飞传/12月22日 (1).mp4": "previews/clip-06.webp",
+  "作品集/AI漫剧/弥天记/2im无水印.mp4": "previews/clip-07.webp",
+  "作品集/AI漫剧/弥天记/弥天有片尾.mp4": "previews/clip-08.webp",
+  "作品集/AI漫剧/弥天记/弥天预告无水印.mp4": "previews/clip-09.webp",
+  "作品集/AI漫剧/班超传/34班超-二改.mp4": "previews/clip-10.webp",
+  "作品集/AI漫剧/班超传/39 (1) (1).mp4": "previews/clip-11.webp",
+  "作品集/AI漫剧/班超传/45 (1).mp4": "previews/clip-12.webp",
+  "作品集/户外(亚马逊平台）/高级CGI产品展示/《机械之美》视频方案.mp4": "previews/clip-13.webp",
+  "作品集/户外(亚马逊平台）/高级CGI产品展示/FOLDTRAIL推车广告视频方案.mp4": "previews/clip-14.webp",
+  "作品集/护手霜/创意产品广告/12秒巴黎古典公寓美妆广告视频生成提示词 (1).mp4": "previews/clip-15.webp",
+  "作品集/护手霜/创意产品广告/2bbaebe5-a073-4e9c-85f8-8f2529e6266f.mp4": "previews/clip-16.webp",
+  "作品集/美妆/品牌视觉/30c1ee837b22ea8211db873dbc95b353_raw.mp4": "previews/clip-17.webp",
+  "作品集/美妆/品牌视觉/59b6237d-50c6-4edc-a140-e8fdb8b45700.mp4": "previews/clip-18.webp",
+  "作品集/美妆/品牌视觉/5b372f786dd5c25e020b3ecef99238c2_raw.mp4": "previews/clip-19.webp",
+  "作品集/运动鞋/创意广告/《城市由你定义》.mp4": "previews/clip-20.webp",
+  "作品集/运动鞋/创意广告/1009c8b6-7b77-468d-b3b4-d4e90c909392.mp4": "previews/clip-21.webp",
+  "作品集/运动鞋/创意广告/61128265-1a63-4818-820a-80925f70219a.mp4": "previews/clip-22.webp",
+  "作品集/运动鞋/创意广告/VOLT DISTRICT运动鞋广告视频方案.mp4": "previews/clip-23.webp",
+  "网站素材/商业视觉精选.mp4": "previews/clip-25.webp"
+};
+const posterObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    if(!entry.isIntersecting)continue;
+    const v=entry.target;
+    if(!v.poster&&v.dataset.poster)v.poster=v.dataset.poster;
+    posterObserver.unobserve(v);
+  }
+},{rootMargin:'300px 0px'});
+function releasePreview(video){
+  if(!video)return;
+  posterObserver.unobserve(video);
+  video.pause();
+  if(video.hasAttribute('src')){video.removeAttribute('src');video.load();}
+}
+function attachPreview(video){
+  if(!video.hasAttribute('src')&&video.dataset.src)video.src=video.dataset.src;
+}
 function makeVideo(src,title,mode) {
   const video = document.createElement('video');
   video.playsInline = true;
   video.setAttribute('playsinline','');
   video.setAttribute('aria-label',title);
   if(mode==='gallery' || mode==='feature'){
+    if(clipPosters[src])video.poster=clipPosters[src];
     video.src = src;
     video.controls = true;
     video.preload = mode==='feature'?'metadata':'none';
@@ -55,9 +98,12 @@ function makeVideo(src,title,mode) {
   video.muted = true;
   video.setAttribute('muted','');
   video.loop = true;
-  video.preload = mode==='tile'?'none':'metadata';
-  if(mode==='tile') video.dataset.src=src;
-  else video.src=src;
+  video.preload='none';
+  video.dataset.src=src;
+  if(clipPosters[src]){
+    video.dataset.poster=clipPosters[src];
+    posterObserver.observe(video);
+  }
   video.addEventListener('loadedmetadata',()=>{
     if(Number.isFinite(video.duration) && video.duration>1) video.currentTime=Math.min(.35,video.duration/4);
   },{once:true});
@@ -70,21 +116,19 @@ function makeVideo(src,title,mode) {
 function createMedia(file,mode='gallery') {
   if(file.type==='video') return makeVideo(file.src,file.name,mode);
   const img = document.createElement('img');
-  img.src=file.src;
+
   img.alt=file.name;
   img.decoding='async';
   img.loading='lazy';
+  img.src=file.src;
   return img;
 }
 
 function setPreview(video,play) {
   if(!video) return;
-  if(play && video.dataset.src && !video.getAttribute('src')){
-    video.src=video.dataset.src;
-    video.preload='metadata';
-  }
   if(play && !reducedMotion && !document.hidden && !detail.open && !document.querySelector('#guide-dialog').open) {
-    video.play().catch(()=>{if(video.parentElement===stageMedia)stagePlay.hidden=false;});
+    attachPreview(video);
+    if(video.paused)video.play().catch(()=>{if(video.parentElement===stageMedia)stagePlay.hidden=false;});
   } else video.pause();
 }
 
@@ -97,7 +141,9 @@ function syncVideos() {
     const anchor=window.innerHeight/2;
     return Math.abs(a.getBoundingClientRect().top-anchor)-Math.abs(b.getBoundingClientRect().top-anchor);
   });
-  for (const [index,video] of ordered.entries()) setPreview(video,index<(window.innerWidth<900?2:4));
+  const limited=navigator.connection?.saveData || /(^|-)2g$|3g/.test(navigator.connection?.effectiveType||'');
+  const limit=limited||window.innerWidth<900?1:2;
+  for (const [index,video] of ordered.entries()) setPreview(video,index<limit);
 }
 
 const stageObserver=new IntersectionObserver(entries=>{
@@ -109,10 +155,6 @@ const tileObserver=new IntersectionObserver(entries=>{
   entries.forEach(entry=>{
     const video=entry.target;
     if(entry.isIntersecting){
-      if(!video.getAttribute('src')){
-        video.src=video.dataset.src;
-        video.preload='metadata';
-      }
       visibleTiles.add(video);
     }else{
       visibleTiles.delete(video);
@@ -132,10 +174,10 @@ function animate(element,name) {
 function renderVisual() {
   const item=visuals[visual];
   const old=stageMedia.querySelector('video');
-  if(old) old.pause();
+  releasePreview(old);
     const video=createMedia(item,'stage');
   stagePlay.hidden=false;
-  video.addEventListener('play',()=>{stagePlay.hidden=true;});
+  video.addEventListener('playing',()=>{stagePlay.hidden=true;});
   video.addEventListener('pause',()=>{if(stageVisible)stagePlay.hidden=false;});
   stageMedia.replaceChildren(video);
   visualIndex.textContent=String(visual+1).padStart(2,'0')+' / '+String(visuals.length).padStart(2,'0')+' · 切换视频 ↗';
@@ -180,14 +222,14 @@ function renderProject(index) {
   nextPreview.hidden=!upcoming;
   stageVisual.classList.toggle('has-next',Boolean(upcoming));
   if(upcoming && previewProject!==upcoming){
-    nextPreviewMedia.querySelector('video')?.pause();
+    releasePreview(nextPreviewMedia.querySelector('video'));
     previewProject=upcoming;
     nextPreview.style.setProperty('--peek-tone',(projectThemes[upcoming.id]||['#34392d'])[0]);
     nextPreviewTitle.textContent=upcoming.title;
     nextPreviewMedia.replaceChildren(createMedia(upcoming.previewVideos[0],'peek'));
   }else if(!upcoming && previewProject){
     previewProject=null;
-    nextPreviewMedia.querySelector('video')?.pause();
+    releasePreview(nextPreviewMedia.querySelector('video'));
     nextPreviewMedia.replaceChildren();
   }
   for(const button of steps.querySelectorAll('button')){
@@ -279,7 +321,7 @@ window.addEventListener('resize',()=>{requestAnimationFrame(syncScroll);syncVide
 previous.addEventListener('click',()=>goTo(active-1));
 next.addEventListener('click',()=>goTo(commercialOverview?0:active+1));
 nextPreview.addEventListener('click',()=>goTo(commercialOverview?0:active+1));
-stagePlay.addEventListener('click',()=>{stageMedia.querySelector('video')?.play().catch(()=>{});});
+stagePlay.addEventListener('click',()=>{const v=stageMedia.querySelector('video');if(v){attachPreview(v);v.play().catch(()=>{});}});
 let dragStart;
 stageMedia.addEventListener('pointerdown',event=>{
   if(event.button!==0)return;
@@ -365,7 +407,7 @@ function renderCaseVideoSwitcher(project){
   controls.append(prev,nextVideo);
   function select(index,autoplay=false){
     caseVideoIndex=Math.max(0,Math.min(index,caseVideos.length-1));
-    caseFeature.querySelector('video')?.pause();
+    releasePreview(caseFeature.querySelector('video'));
     const player=createMedia(caseVideos[caseVideoIndex],'feature');
     caseFeature.replaceChildren(player);
     if(autoplay)player.play().catch(()=>{});
@@ -423,6 +465,9 @@ stageButton.addEventListener('click',()=>{if(commercialOverview)goTo(0);else ope
 document.addEventListener('portfolio:open-case',event=>openCase(projects.find(project=>project.id===event.detail.id),event.detail.trigger));
 detail.querySelector('.close-detail').addEventListener('click',()=>detail.close());
 detail.addEventListener('close',()=>{
+  // A queued close event can arrive after another project has already opened.
+  if(detail.open)return;
+  releasePreview(caseFeature.querySelector('video'));
   caseFeature.replaceChildren();
   caseVideoSwitcher.replaceChildren();
   caseStory.replaceChildren();
